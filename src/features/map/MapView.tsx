@@ -1,11 +1,13 @@
-import 'leaflet/dist/leaflet.css';
+import 'maplibre-gl/dist/maplibre-gl.css';
 
-import L from 'leaflet';
+import * as maplibregl from 'maplibre-gl';
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { useEffect, useEffectEvent, useMemo, useRef } from 'react';
 import { useData } from '../../data/dataContext.ts';
 import type { MediaItem } from '../../data/model.ts';
 import type { ThumbnailHandle } from '../../data/thumbnails/thumbnailStore.ts';
 import { describeItem, formatCount } from '../../lib/format.ts';
+import { language, localized } from '../../lib/i18n.ts';
 import {
   buildClusterIndex,
   canExpand,
@@ -16,33 +18,50 @@ import {
   type Bounds,
 } from './clusters.ts';
 import styles from './MapScreen.module.css';
-import { localized } from '../../lib/i18n.ts';
+import { localizedLabels, normalizeBounds, STYLE_URL, ZOOM_OFFSET } from './mapStyle.ts';
+
+// The worker comes from the app's own files: the page's policy allows no other (no blob: worker).
+maplibregl.setWorkerUrl(workerUrl);
 
 const t = localized({
   fr: {
     marker: (count: string, expands: boolean) =>
       `${count} éléments, ${expands ? 'agrandir' : 'ouvrir'}`,
+    map: 'Carte',
     zoomIn: 'Zoomer',
     zoomOut: 'Dézoomer',
     credit: 'contributeurs OpenStreetMap',
+    unavailable: 'La carte ne peut pas s’afficher sur cet appareil.',
   },
   en: {
     marker: (count: string, expands: boolean) => `${count} items, ${expands ? 'zoom in' : 'open'}`,
+    map: 'Map',
     zoomIn: 'Zoom in',
     zoomOut: 'Zoom out',
     credit: 'OpenStreetMap contributors',
+    unavailable: 'The map cannot be shown on this device.',
   },
 });
+
+const CREDIT = [
+  '<a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a>',
+  '<a href="https://www.openmaptiles.org/" target="_blank" rel="noreferrer">© OpenMapTiles</a>',
+  `<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© ${t.credit}</a>`,
+].join(' ');
+
+/** A tap that moved farther than this was a drag of the map, not a tap on the marker. */
+const TAP_SLOP_PX = 8;
 
 export interface MapViewState {
   latitude: number;
   longitude: number;
+  /** In Leaflet's levels (256-pixel tiles), as saved views have always been. */
   zoom: number;
 }
 
 /**
- * The map itself (Leaflet, OpenStreetMap tiles), loaded only when the map
- * screen opens. Groups and photos are redrawn after each move: only the
+ * The map itself (MapLibre, OpenFreeMap's vector tiles), loaded only when the
+ * map screen opens. Groups and photos are redrawn after each move: only the
  * markers inside the view exist, each showing a cached thumbnail.
  */
 export default function MapView({
@@ -63,26 +82,39 @@ export default function MapView({
 }) {
   const { store } = useData().thumbnails;
   const containerRef = useRef<HTMLDivElement>(null);
-  const mapRef = useRef<L.Map | null>(null);
-  const markersRef = useRef<L.LayerGroup | null>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const markersRef = useRef<maplibregl.Marker[]>([]);
   const handles = useRef<ThumbnailHandle[]>([]);
-  /** Set once the map has a view: before that it has no bounds. */
+  /** Set once the map has a view: before that its bounds mean nothing. */
   const placed = useRef(false);
   const clusters = useMemo(() => buildClusterIndex(items), [items]);
-  const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const releaseThumbnails = () => {
+  const clearMarkers = () => {
     handles.current.forEach((handle) => handle.release());
     handles.current = [];
+    markersRef.current.forEach((marker) => marker.remove());
+    markersRef.current = [];
   };
 
   /**
-   * A round thumbnail, with the number of photos for a group. The disc is
-   * drawn by the marker itself, so it shows while the thumbnail loads.
+   * A round thumbnail, with the number of photos for a group, as a button. The
+   * disc is drawn by the marker itself, so it shows while the thumbnail loads.
    */
-  const icon = (item: MediaItem, count: number | null, focused: boolean) => {
-    const element = document.createElement('div');
+  const button = (
+    item: MediaItem,
+    count: number | null,
+    focused: boolean,
+    label: string,
+    onTap: () => void,
+  ) => {
+    const element = document.createElement('button');
+    element.type = 'button';
     element.className = `${styles.marker ?? ''} ${focused ? (styles.focused ?? '') : ''}`;
+    element.title = label;
+    element.setAttribute('aria-label', label);
+    const size = `${count === null ? 48 : 56}px`;
+    element.style.width = size;
+    element.style.height = size;
     const disc = document.createElement('span');
     disc.className = styles.disc ?? '';
     const image = document.createElement('img');
@@ -105,119 +137,137 @@ export default function MapView({
       },
       () => undefined, // no thumbnail: the coloured disc stays
     );
-    const size = count === null ? 48 : 56;
-    return L.divIcon({ html: element, className: '', iconSize: [size, size] });
+    // A drag that starts on a marker moves the map; only a tap opens it.
+    let start: { x: number; y: number } | null = null;
+    element.addEventListener('pointerdown', (event) => {
+      start = { x: event.clientX, y: event.clientY };
+    });
+    element.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const moved =
+        start !== null &&
+        event.detail > 0 &&
+        Math.hypot(event.clientX - start.x, event.clientY - start.y) > TAP_SLOP_PX;
+      start = null;
+      if (!moved) onTap();
+    });
+    return element;
   };
 
   const redraw = useEffectEvent(() => {
     const map = mapRef.current;
-    const layer = markersRef.current;
-    if (!map || !layer || !placed.current) return;
+    if (!map || !placed.current) return;
     const b = map.getBounds();
-    const bounds: Bounds = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
-    releaseThumbnails();
-    layer.clearLayers();
-    for (const marker of markersInView(clusters, bounds, map.getZoom())) {
-      const position: L.LatLngTuple = [marker.latitude, marker.longitude];
+    const bounds = normalizeBounds([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]);
+    const zoom = map.getZoom() + ZOOM_OFFSET;
+    clearMarkers();
+    for (const marker of markersInView(clusters, bounds, zoom)) {
+      const position: [number, number] = [marker.longitude, marker.latitude];
+      let element: HTMLButtonElement;
       if (marker.kind === 'cluster') {
         // Photos taken at the same spot never split: the group opens them.
         const expands = canExpand(clusters, marker.id);
         const focused =
           focus !== null && photosOf(clusters, marker.id).some((p) => p.id === focus.id);
-        L.marker(position, {
-          icon: icon(marker.cover, marker.count, focused),
-          title: t.marker(formatCount(marker.count), expands),
-          keyboard: true,
-        })
-          .on('click', () => {
+        element = button(
+          marker.cover,
+          marker.count,
+          focused,
+          t.marker(formatCount(marker.count), expands),
+          () => {
             if (!expands) {
               const first = photosOf(clusters, marker.id)[0];
               if (first) onOpen(first);
               return;
             }
-            const zoom = expansionZoom(clusters, marker.id);
-            if (still()) map.setView(position, zoom, { animate: false });
-            else map.flyTo(position, zoom, { duration: 0.4 });
-          })
-          .addTo(layer);
+            // Reduced motion: MapLibre jumps instead of gliding.
+            map.easeTo({
+              center: position,
+              zoom: expansionZoom(clusters, marker.id) - ZOOM_OFFSET,
+              duration: 400,
+            });
+          },
+        );
       } else {
-        L.marker(position, {
-          icon: icon(marker.item, null, marker.item.id === focus?.id),
-          title: describeItem(marker.item),
-          keyboard: true,
-        })
-          .on('click', () => onOpen(marker.item))
-          .addTo(layer);
+        element = button(
+          marker.item,
+          null,
+          marker.item.id === focus?.id,
+          describeItem(marker.item),
+          () => onOpen(marker.item),
+        );
       }
+      markersRef.current.push(new maplibregl.Marker({ element }).setLngLat(position).addTo(map));
     }
-    const center = map.getCenter();
-    onMove({ latitude: center.lat, longitude: center.lng, zoom: map.getZoom() }, bounds);
+    const center = map.getCenter().wrap();
+    onMove({ latitude: center.lat, longitude: center.lng, zoom }, bounds);
   });
 
   // The map is created once; the markers follow the photos and the view.
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-    // Reduced motion: no gliding after a flick or a pinch, no animated zoom.
-    const reduced = still();
-    const map = L.map(container, {
-      zoomControl: false,
-      attributionControl: true,
-      worldCopyJump: true,
-      minZoom: 2,
-      maxZoom: MAX_ZOOM,
-      // The world ends at the poles: no dragging into the blank above or below.
-      maxBounds: L.latLngBounds([-85.0511, -1e5], [85.0511, 1e5]),
-      maxBoundsViscosity: 1,
-      // A little momentum, as in map apps: a flicked map glides a bit further
-      // (Leaflet's default stops short)…
-      inertia: !reduced,
-      inertiaDeceleration: 2000,
-      zoomAnimation: !reduced,
-      // Tiles appear at once (no fade from grey), cached ones especially.
-      fadeAnimation: false,
-      // …and pinches may end between levels, so their momentum shows.
-      zoomSnap: 0.25,
+    let map: maplibregl.Map;
+    try {
+      map = new maplibregl.Map({
+        container,
+        // Offline or unreachable, nothing is drawn: the theme's background shows, and the
+        // markers still work.
+        style: STYLE_URL,
+        center: [2.4, 46.6],
+        zoom: 4,
+        minZoom: 1,
+        maxZoom: MAX_ZOOM - ZOOM_OFFSET,
+        // A flat map, north up: no rotation nor tilt, by gesture or keyboard.
+        dragRotate: false,
+        pitchWithRotate: false,
+        touchPitch: false,
+        maxPitch: 0,
+        attributionControl: false,
+        locale: {
+          'Map.Title': t.map,
+          'NavigationControl.ZoomIn': t.zoomIn,
+          'NavigationControl.ZoomOut': t.zoomOut,
+        },
+      });
+    } catch {
+      // No WebGL (an old device, or turned off): say so; the photos stay in the albums.
+      container.textContent = t.unavailable;
+      container.classList.add(styles.unavailable ?? '');
+      return;
+    }
+    map.touchZoomRotate.disableRotation();
+    map.keyboard.disableRotation();
+    map.getCanvas().classList.add(styles.tiles ?? '');
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+    // The credit, in the app's language; MapLibre's own would add the tiles' English one.
+    map.addControl(creditControl(), 'bottom-right');
+    map.on('error', (event) => {
+      if (import.meta.env.DEV) console.warn('Map:', event.error);
     });
-    if (!reduced) addPinchMomentum(map);
-    map.attributionControl.setPrefix(false);
-    L.control
-      .zoom({ position: 'topright', zoomInTitle: t.zoomIn, zoomOutTitle: t.zoomOut })
-      .addTo(map);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxNativeZoom: 19,
-      maxZoom: MAX_ZOOM,
-      className: styles.tiles,
-      // Tiles come from the browser's cache when seen before (OpenStreetMap
-      // allows a day, plus a week while refreshing). On phones Leaflet waits
-      // for the gesture to end before loading new tiles and drops the ones
-      // just off screen, which looked like a reload at every move: load while
-      // moving, and keep more tiles around.
-      updateWhenIdle: false,
-      keepBuffer: 4,
-      // OpenStreetMap asks for a Referer, which the site's policy withholds otherwise.
-      referrerPolicy: 'strict-origin-when-cross-origin',
-      attribution: `© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">${t.credit}</a>`,
-    }).addTo(map);
-    markersRef.current = L.layerGroup().addTo(map);
+    map.once('style.load', () => {
+      for (const { id, textField } of localizedLabels(map.getStyle().layers, language)) {
+        map.setLayoutProperty(id, 'text-field', textField);
+      }
+    });
     mapRef.current = map;
     map.on('moveend', () => {
-      container.dataset.zoom = String(map.getZoom()); // for the tests
+      container.dataset.zoom = String(map.getZoom() + ZOOM_OFFSET); // for the tests
+      container.dataset.north = String(map.getBounds().getNorth());
       redraw();
     });
     // The container's size changes with the screen (rotation, panel). Never
     // zoom out so far that the world is shorter than the map.
     const observer = new ResizeObserver(() => {
-      map.invalidateSize();
-      map.setMinZoom(Math.max(2, Math.ceil(Math.log2(container.clientHeight / 256))));
+      map.resize();
+      map.setMinZoom(Math.max(1, Math.ceil(Math.log2(container.clientHeight / 512))));
     });
     observer.observe(container);
     return () => {
       observer.disconnect();
-      releaseThumbnails();
+      clearMarkers();
       map.remove();
       mapRef.current = null;
-      markersRef.current = null;
       placed.current = false;
     };
   }, []);
@@ -228,20 +278,23 @@ export default function MapView({
     if (!map) return;
     placed.current = true;
     if (focus?.latitude != null && focus.longitude != null) {
-      map.setView([focus.latitude, focus.longitude], 16);
+      map.jumpTo({ center: [focus.longitude, focus.latitude], zoom: 16 - ZOOM_OFFSET });
     } else if (initial && 'zoom' in initial) {
-      map.setView([initial.latitude, initial.longitude], initial.zoom);
+      map.jumpTo({
+        center: [initial.longitude, initial.latitude],
+        zoom: initial.zoom - ZOOM_OFFSET,
+      });
     } else if (initial) {
       const [west, south, east, north] = initial;
       map.fitBounds(
         [
-          [south, west],
-          [north, east],
+          [west, south],
+          [east, north],
         ],
-        { padding: [24, 24], maxZoom: 14 },
+        { padding: 24, maxZoom: 14 - ZOOM_OFFSET, animate: false },
       );
     } else {
-      map.setView([46.6, 2.4], 5); // France, when no photo has a position
+      map.jumpTo({ center: [2.4, 46.6], zoom: 5 - ZOOM_OFFSET }); // France, when no photo has a position
     }
   });
   useEffect(() => place(), [focus?.id]);
@@ -252,42 +305,10 @@ export default function MapView({
   return <div ref={containerRef} className={styles.map} />;
 }
 
-/** Extra zoom per unit of pinch speed (levels per second), and its cap. */
-const PINCH_MOMENTUM_S = 0.2;
-const PINCH_MOMENTUM_MAX = 0.5;
-
-/**
- * Leaflet stops a pinch dead where the fingers leave. This carries it on a
- * little, in proportion to the pinch's speed at the end, through Leaflet's
- * own end-of-pinch animation. It wraps a private method of Leaflet 1.9's
- * touch-zoom handler (`_onTouchEnd`, `_zoom`): check it on a major upgrade.
- */
-function addPinchMomentum(map: L.Map) {
-  const handler = map.touchZoom as unknown as {
-    _zooming?: boolean;
-    _zoom: number;
-    _onTouchEnd: () => void;
-  };
-  const samples: { time: number; zoom: number }[] = [];
-  map.on('zoom', () => {
-    if (!handler._zooming) return;
-    const time = performance.now();
-    samples.push({ time, zoom: handler._zoom });
-    while (samples.length > 0 && time - (samples[0]?.time ?? time) > 100) samples.shift();
-  });
-  const end = handler._onTouchEnd.bind(handler);
-  handler._onTouchEnd = () => {
-    const first = samples[0];
-    const last = samples.at(-1);
-    samples.length = 0;
-    if (handler._zooming && first && last && last.time - first.time > 16) {
-      const speed = (last.zoom - first.zoom) / ((last.time - first.time) / 1000);
-      const extra = Math.max(
-        -PINCH_MOMENTUM_MAX,
-        Math.min(PINCH_MOMENTUM_MAX, speed * PINCH_MOMENTUM_S),
-      );
-      handler._zoom = last.zoom + extra;
-    }
-    end();
-  };
+/** The map's credit, required by OpenFreeMap and OpenStreetMap, styled as MapLibre's. */
+function creditControl(): maplibregl.IControl {
+  const element = document.createElement('div');
+  element.className = 'maplibregl-ctrl maplibregl-ctrl-attrib';
+  element.innerHTML = `<div class="maplibregl-ctrl-attrib-inner">${CREDIT}</div>`;
+  return { onAdd: () => element, onRemove: () => element.remove() };
 }

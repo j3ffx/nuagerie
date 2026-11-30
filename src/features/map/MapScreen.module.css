@@ -14,13 +14,23 @@
   min-height: 0;
   background: var(--color-surface-2);
   font-family: inherit;
-  /* Leaflet's layers stack inside the map, under the offline note. */
+  /* The map's layers stack inside it, under the offline note. */
   isolation: isolate;
 }
 
-/* Where no tile shows (offline, loading), the theme's colour instead of Leaflet's grey. */
-.map:global(.leaflet-container) {
+/* Where nothing is drawn (offline, loading), the theme's colour shows through. */
+.map:global(.maplibregl-map) {
   background: var(--color-surface-2);
+  font-family: inherit;
+}
+
+/* No WebGL on the device: a sentence instead of the map. */
+.unavailable {
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  color: var(--color-text-muted);
+  text-align: center;
 }
 
 /* Offline: a note at the top left, clear of the zoom buttons. */
@@ -48,22 +58,20 @@
   flex: none;
 }
 
-/* Leaflet's zoom buttons, at touch size. */
-.map :global(.leaflet-control-zoom a) {
+/* MapLibre draws its zoom buttons at 29 px: the app's touch targets are 44. */
+.map :global(.maplibregl-ctrl-group button) {
   width: var(--tap-min);
   height: var(--tap-min);
-  font-size: 22px;
-  line-height: var(--tap-min);
 }
 
-/* The credit in the theme's colours: Leaflet's see-through white fails contrast on dark. */
-.map:global(.leaflet-container) :global(.leaflet-control-attribution) {
+/* The credit in the theme's colours: MapLibre's see-through white fails contrast on dark. */
+.map :global(.maplibregl-ctrl.maplibregl-ctrl-attrib) {
   background: var(--color-surface);
   color: var(--color-text-muted);
   font-size: 11px;
 }
 
-.map :global(.leaflet-control-attribution a) {
+.map :global(.maplibregl-ctrl-attrib a) {
   color: var(--color-primary);
 }
 
@@ -81,8 +89,10 @@
 /* A photo or a group: a round thumbnail with a white ring, the disc shown while it loads. */
 .marker {
   position: relative;
-  width: 100%;
-  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
   cursor: pointer;
 }
 
@@ -211,12 +221,4 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* Leaflet draws its zoom buttons at 30 px: the app's touch targets are 44. */
-.screen :global(.leaflet-control-zoom a) {
-  width: 44px;
-  height: 44px;
-  line-height: 44px;
-  font-size: 22px;
 }

@@ -66,8 +66,9 @@ export default defineConfig(({ mode }) => {
           injectThemeColor: false,
         },
         injectManifest: {
-          // Latin subset of the font only; other subsets load on demand if ever needed.
-          globPatterns: ['**/*.{js,css,html,svg,png,ico}', '**/*latin-wght-normal*.woff2'],
+          // Latin subset of the font only; other subsets load on demand if ever needed. The map's
+          // worker is an .mjs file: precached too, so the map opens offline.
+          globPatterns: ['**/*.{js,mjs,css,html,svg,png,ico}', '**/*latin-wght-normal*.woff2'],
           // og.png is for link previews only: not worth a place in every installed copy.
           globIgnores: ['**/*-ext-*.woff2', 'og.png'],
         },

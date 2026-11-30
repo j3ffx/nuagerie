@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { stubMapTiles } from './mapTiles.ts';
 
 /** Finding the places of the demo's photos takes a few seconds while other tests run. */
 const PLACES = { timeout: 45_000 };
@@ -224,8 +225,8 @@ const SCREENS: {
 ];
 
 test.beforeEach(async ({ page }) => {
-  // Map tiles come from OpenStreetMap: not needed to check the page.
-  await page.route('https://tile.openstreetmap.org/**', (route) => route.abort());
+  // The map's background comes from OpenFreeMap: not needed to check the page.
+  await stubMapTiles(page);
   await page.goto('/?demo=1');
   await expect(page.getByRole('list', { name: 'Albums' })).toBeVisible();
 });

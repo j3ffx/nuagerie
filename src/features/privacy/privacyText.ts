@@ -48,7 +48,7 @@ export const PRIVACY_TEXT = {
         title: 'Lieux et carte',
         paragraphs: [
           'Le lieu d’une photo est trouvé sur l’appareil, dans une liste de villes (GeoNames) : ses coordonnées ne sont envoyées nulle part.',
-          'Les fonds de carte viennent d’OpenStreetMap. La carte s’ouvre sur tes photos : ton navigateur leur demande donc les images de cette zone (ce qui dit, à peu près, où tes photos ont été prises), avec ton adresse IP et l’adresse de Nuagerie, comme tout site qui montre leur carte.',
+          'Les fonds de carte viennent d’OpenFreeMap (données OpenStreetMap). La carte s’ouvre sur tes photos : ton navigateur leur demande donc les données de cette zone (ce qui dit, à peu près, où tes photos ont été prises), avec ton adresse IP et l’adresse de Nuagerie, comme tout site qui montre leur carte.',
         ],
       },
       {
@@ -110,7 +110,7 @@ export const PRIVACY_TEXT = {
         title: 'Places and map',
         paragraphs: [
           'A photo’s place is found on the device, in a list of towns (GeoNames): its coordinates are sent nowhere.',
-          'Map backgrounds come from OpenStreetMap. The map opens on your photos: your browser therefore asks them for the images of that area (which tells, roughly, where your photos were taken), along with your IP address and Nuagerie’s address, like any site that shows their map.',
+          'Map backgrounds come from OpenFreeMap (OpenStreetMap data). The map opens on your photos: your browser therefore asks them for the data of that area (which tells, roughly, where your photos were taken), along with your IP address and Nuagerie’s address, like any site that shows their map.',
         ],
       },
       {

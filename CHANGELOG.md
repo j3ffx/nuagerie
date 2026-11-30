@@ -6,6 +6,10 @@ Les changements de chaque version de Nuagerie, la plus récente en premier. Les 
 
 ## Depuis la dernière version
 
+### Nouveautés
+
+- Sur la carte, les pays, les villes et les mers portent leur nom dans la langue de l’appli (Japon, Mer du Japon, Corée du Sud…), et le fond de carte est plus net : il est dessiné sur l’appareil à partir des données d’OpenStreetMap, servies par OpenFreeMap.
+
 ### Corrections
 
 - « Installer » une nouvelle version la charge vraiment : le bouton indique « Installation… » et la page attend que la nouvelle version ait pris la main, au lieu de se recharger parfois sur l’ancienne.

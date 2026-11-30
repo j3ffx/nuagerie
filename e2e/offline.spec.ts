@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { stubMapTiles } from './mapTiles.ts';
 
 const banner = (page: Page) => page.getByRole('status').filter({ hasText: 'Hors connexion' });
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Navigation principale' });
@@ -67,7 +68,7 @@ test('crosses out sharing and saving in the viewer while offline', async ({ page
 });
 
 test('says on the map that its background may be missing offline', async ({ page, context }) => {
-  await page.route('https://tile.openstreetmap.org/**', (route) => route.abort());
+  await stubMapTiles(page);
   await page.goto('/carte');
   const note = page.getByText('Hors connexion · carte incomplète');
   await expect(page.getByText(/dans cette zone/)).toBeVisible();

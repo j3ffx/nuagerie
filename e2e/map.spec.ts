@@ -1,20 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
+import { stubMapTiles } from './mapTiles.ts';
 
-/** A 1×1 PNG instead of OpenStreetMap tiles: the tests do not depend on (or load) their servers. */
-const TILE = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-  'base64',
-);
-
-const markers = (page: Page) => page.locator('.leaflet-marker-icon');
+const markers = (page: Page) => page.locator('.maplibregl-marker');
 const zoneTitle = (page: Page) => page.locator('#map-zone');
 const zoneCount = async (page: Page) =>
   Number((await zoneTitle(page).innerText()).replace(/\s/g, '').match(/^\d+/)?.[0]);
 
 test.beforeEach(async ({ page }) => {
-  await page.route('**/tile.openstreetmap.org/**', (route) =>
-    route.fulfill({ body: TILE, contentType: 'image/png' }),
-  );
+  await stubMapTiles(page);
   await page.goto('/?demo=1');
   await page.goto('/carte');
   await expect(markers(page).first()).toBeVisible();
@@ -95,28 +88,25 @@ test('keeps the panel the same height, with photos in the zone or none', async (
 });
 
 test('stays within the world, and zooms close enough to part nearby photos', async ({ page }) => {
-  // Dragging far down cannot show the blank beyond the North Pole.
+  // Dragging far down cannot show the blank beyond the North Pole (85.05°, the map's edge).
+  const map = page.locator('.maplibregl-map');
   for (let i = 0; i < 4; i++) {
     await page.mouse.move(180, 200);
     await page.mouse.down();
     await page.mouse.move(180, 650, { steps: 8 });
     await page.mouse.up();
   }
-  const mapTop = await page
-    .locator('.leaflet-container')
-    .evaluate((map) => map.getBoundingClientRect().top);
-  const tilesTop = await page
-    .locator('.leaflet-tile-loaded')
-    .evaluateAll((tiles) => Math.min(...tiles.map((tile) => tile.getBoundingClientRect().top)));
-  expect(tilesTop).toBeLessThanOrEqual(mapTop + 1);
+  await expect.poll(async () => Number(await map.getAttribute('data-north'))).toBeGreaterThan(80);
+  expect(Number(await map.getAttribute('data-north'))).toBeLessThanOrEqual(85.06);
 
-  // Zoom in all the way: the button stops at the closest level, past the tiles' 19.
+  // Zoom in all the way: the button stops at the closest level, past the tiles' own.
   const zoomIn = page.getByRole('button', { name: 'Zoomer', exact: true });
-  for (let i = 0; i < 30 && !(await zoomIn.getAttribute('class'))?.includes('disabled'); i++) {
+  for (let i = 0; i < 30 && (await zoomIn.isEnabled()); i++) {
     await zoomIn.click();
-    await page.waitForTimeout(350); // one zoom animation at a time
+    await page.waitForTimeout(600); // one zoom animation at a time
   }
-  await expect(zoomIn).toHaveClass(/disabled/);
+  await expect(zoomIn).toBeDisabled();
+  expect(Number(await map.getAttribute('data-zoom'))).toBe(21);
 });
 
 test('lists every photo of the zone in a grid', async ({ page }) => {

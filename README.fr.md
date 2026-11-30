@@ -77,7 +77,7 @@ agréable aussi sur PC.
 Le détail, lisible sans compte : [nuagerie.app/confidentialite](https://nuagerie.app/confidentialite).
 
 - Les seuls échanges réseau vont vers l’hébergeur de l’appli (ses fichiers), vers Microsoft
-  (connexion et Graph), vers les fonds de carte d’[OpenStreetMap](https://www.openstreetmap.org/copyright)
+  (connexion et Graph), vers les fonds de carte d’[OpenFreeMap](https://openfreemap.org) (données [OpenStreetMap](https://www.openstreetmap.org/copyright))
   et, si tu actives la recherche dans les photos, vers Hugging Face pour les fichiers du modèle,
   une fois par appareil. Cette recherche tourne sur
   l’appareil : les photos et les recherches y restent.
@@ -117,13 +117,13 @@ directement dans les [issues](https://github.com/j3ffx/nuagerie/issues).
 React, TypeScript (strict) et Vite ; MSAL pour la connexion Microsoft ; vite-plugin-pwa
 (Workbox) pour l’installation et le hors-ligne ; `idb` pour l’index local ;
 `@tanstack/react-virtual` pour des grilles fluides de dizaines de milliers de photos ;
-Leaflet et supercluster pour la carte ; wouter pour la navigation ; ONNX Runtime Web et les tokenizers de Hugging Face pour la recherche
+MapLibre et supercluster pour la carte ; wouter pour la navigation ; ONNX Runtime Web et les tokenizers de Hugging Face pour la recherche
 dans les photos. Tests : Vitest,
 Playwright et axe-core (accessibilité).
 
 ## Crédits
 
-- Fonds de carte © les contributeurs d’[OpenStreetMap](https://www.openstreetmap.org/copyright).
+- Fonds de carte : [OpenFreeMap](https://openfreemap.org), © [OpenMapTiles](https://www.openmaptiles.org/), données © les contributeurs d’[OpenStreetMap](https://www.openstreetmap.org/copyright).
 - Noms de lieux : [GeoNames](https://www.geonames.org/) (licence CC BY 4.0), liste générée
   par `scripts/build-places.mjs`.
 - Police [Nunito](https://fonts.google.com/specimen/Nunito) (licence SIL Open Font).

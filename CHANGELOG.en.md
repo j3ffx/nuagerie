@@ -6,6 +6,10 @@ The French notes ([CHANGELOG.md](CHANGELOG.md)) come first; these say the same.
 
 ## Since the last version
 
+### New
+
+- On the map, countries, towns and seas are named in the app’s language (Japan, South Korea, Finland…), and the background is sharper: it is drawn on the device from OpenStreetMap’s data, served by OpenFreeMap.
+
 ### Fixes
 
 - “Install” on a new version really loads it: the button says “Installing…” and the page waits for the new version to take over, instead of sometimes reloading into the old one.
