@@ -20,12 +20,14 @@ const t = localized({
       upToDate: 'à jour',
       downloading: 'téléchargement…',
       ready: 'prête à installer',
+      installing: 'installation…',
       error: 'vérification impossible',
     },
     about: 'À propos',
     version: 'Version',
     update: 'Mise à jour',
     install: 'Installer la nouvelle version',
+    installing: 'Installation de la nouvelle version…',
     check: 'Rechercher une mise à jour',
     news: 'Nouveautés',
     privacy: 'Confidentialité',
@@ -42,12 +44,14 @@ const t = localized({
       upToDate: 'up to date',
       downloading: 'downloading…',
       ready: 'ready to install',
+      installing: 'installing…',
       error: 'cannot check',
     },
     about: 'About',
     version: 'Version',
     update: 'Update',
     install: 'Install the new version',
+    installing: 'Installing the new version…',
     check: 'Check for an update',
     news: 'What’s new',
     privacy: 'Privacy',
@@ -65,6 +69,7 @@ const STATUS_LABELS: Record<UpdateStatus, string> = {
   'up-to-date': t.status.upToDate,
   downloading: t.status.downloading,
   ready: t.status.ready,
+  installing: t.status.installing,
   error: t.status.error,
 };
 
@@ -104,9 +109,15 @@ export function AboutSection() {
             </span>
           </dd>
         </dl>
-        {status === 'ready' ? (
-          <button type="button" className={common.button} onClick={() => void applyUpdate()}>
-            {t.install}
+        {status === 'ready' || status === 'installing' ? (
+          <button
+            type="button"
+            className={common.button}
+            onClick={() => void applyUpdate()}
+            disabled={status === 'installing'}
+            aria-busy={status === 'installing'}
+          >
+            {status === 'installing' ? t.installing : t.install}
           </button>
         ) : (
           <button

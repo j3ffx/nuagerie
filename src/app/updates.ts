@@ -18,6 +18,8 @@ export type UpdateStatus =
   | 'downloading'
   /** The newer version is downloaded and can be loaded. */
   | 'ready'
+  /** The user asked for it: the page reloads once it has taken over. */
+  | 'installing'
   | 'error';
 
 export interface UpdateState {
@@ -52,7 +54,7 @@ export function initUpdates(): void {
   registerSW({
     immediate: true,
     onNeedRefresh: () => {
-      setState({ status: 'ready' });
+      if (currentStatus() !== 'installing') setState({ status: 'ready' });
       // Found by the service worker on its own: learn which version it is, to name it.
       void fetchDeployed().then((latest) => {
         if (latest) setState({ latest });
@@ -71,13 +73,13 @@ export function initUpdates(): void {
 
 /** Looks for a newer deployed version; `quiet` keeps the current status while checking. */
 export async function checkForUpdate({ quiet = false } = {}): Promise<void> {
-  if (state.status === 'ready' || state.status === 'checking') return;
+  if (['ready', 'installing', 'checking'].includes(state.status)) return;
   if (!quiet) setState({ status: 'checking' });
   try {
     const latest = await fetchDeployed();
     await registration?.update();
-    // The new version may have finished downloading meanwhile (onNeedRefresh).
-    if (currentStatus() === 'ready') {
+    // The new version may have finished downloading meanwhile (onNeedRefresh), or be installing.
+    if (currentStatus() === 'ready' || currentStatus() === 'installing') {
       if (latest) setState({ latest });
       return;
     }
@@ -93,8 +95,10 @@ export async function checkForUpdate({ quiet = false } = {}): Promise<void> {
   }
 }
 
-/** Loads the downloaded version (the page reloads). */
+/** Loads the downloaded version (the page reloads); until then the buttons say it is installing. */
 export async function applyUpdate(): Promise<void> {
+  if (state.status === 'installing') return;
+  setState({ status: 'installing' });
   const current = registration ?? (await navigator.serviceWorker?.getRegistration());
   activateUpdate({
     waiting: current?.waiting,

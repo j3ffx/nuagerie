@@ -8,6 +8,7 @@ Les changements de chaque version de Nuagerie, la plus récente en premier. Les 
 
 ### Corrections
 
+- « Installer » une nouvelle version la charge vraiment : le bouton indique « Installation… » et la page attend que la nouvelle version ait pris la main, au lieu de se recharger parfois sur l’ancienne.
 - Nuagerie et sa page Confidentialité se lisent aussi sans JavaScript : les moteurs de recherche et les assistants IA trouvent ce qu’est l’appli et ce qu’elle promet.
 
 ## 1.2.4 — 2026-11-13

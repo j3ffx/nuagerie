@@ -8,6 +8,7 @@ The French notes ([CHANGELOG.md](CHANGELOG.md)) come first; these say the same.
 
 ### Fixes
 
+- “Install” on a new version really loads it: the button says “Installing…” and the page waits for the new version to take over, instead of sometimes reloading into the old one.
 - Nuagerie and its Privacy page can be read without JavaScript too: search engines and AI assistants find what the app is and what it promises.
 
 ## 1.2.4 — 2026-11-13
