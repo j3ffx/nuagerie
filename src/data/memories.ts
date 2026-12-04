@@ -85,6 +85,9 @@ export function yearsAgoLabel(yearsAgo: number): string {
 /** Notifications wait until this hour of the morning, however early the browser wakes the app. */
 export const NOTIFY_FROM_HOUR = 8;
 
+/** How many photos the notification may look for in the thumbnails kept on the device. */
+export const MAX_COVERS = 50;
+
 /**
  * The notification of the day, or null: none before 8 o'clock, at most one a
  * day, and none without memories. `today` is the wall clock.
@@ -94,7 +97,7 @@ export function memoryNotification(
   today: number,
   notifiedOn: string | null,
   language: Language = appLanguage,
-): { day: string; title: string; body: string; cover: MediaItem | null } | null {
+): { day: string; title: string; body: string; covers: MediaItem[] } | null {
   if (new Date(today).getUTCHours() < NOTIFY_FROM_HOUR) return null;
   const day = dayKey(today);
   if (notifiedOn === day) return null;
@@ -103,11 +106,15 @@ export function memoryNotification(
   const count = memories.reduce((total, memory) => total + memory.items.length, 0);
   const texts = TEXTS[language];
   const years = memories.slice(0, 3).map((memory) => texts.yearsAgoInText(memory.yearsAgo));
-  const latest = memories[0]?.items ?? [];
+  const all = memories.flatMap((memory) => memory.items);
   return {
     day,
-    // A photo of the most recent year shows beside the text (a video when there is no photo).
-    cover: latest.find((item) => item.kind === 'image') ?? latest[0] ?? null,
+    // A photo shows beside the text: the most recent year's first, photos before videos. Several,
+    // since only one whose thumbnail is kept on the device can show.
+    covers: [
+      ...all.filter((item) => item.kind === 'image'),
+      ...all.filter((item) => item.kind !== 'image'),
+    ].slice(0, MAX_COVERS),
     title: texts.title(count),
     body: `${capitalize(years.join(', '))}${memories.length > 3 ? '…' : '.'} ${texts.tap}`,
   };

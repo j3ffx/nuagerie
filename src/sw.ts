@@ -3,6 +3,7 @@ import { clientsClaim } from 'workbox-core';
 import {
   cleanupOutdatedCaches,
   createHandlerBoundToURL,
+  matchPrecache,
   precacheAndRoute,
   type PrecacheEntry,
 } from 'workbox-precaching';
@@ -67,15 +68,32 @@ interface PeriodicSyncEvent extends ExtendableEvent {
   readonly tag: string;
 }
 
+/** A response's image as a data URL: Android draws it with no network. */
+async function dataUrl(response: Response): Promise<string> {
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return `data:${response.headers.get('Content-Type') ?? 'image/png'};base64,${btoa(binary)}`;
+}
+
+/**
+ * One of the app's own images, from the precache, as a data URL. Android fetches a notification's
+ * images itself, from the network and around this worker: woken in the background (battery
+ * saving, no signal), it got neither and drew a bell and the app's letter instead.
+ */
+async function precachedImage(path: string): Promise<string | undefined> {
+  const response = await matchPrecache(path).catch(() => undefined);
+  return response ? dataUrl(response) : undefined;
+}
+
 /**
  * A photo of the memories for beside the text, from the thumbnails kept on the device (the
- * offline images first, then the thumbnail cache), as a data URL: no network, and none of the
- * letter Android draws when the icon does not load. The app icon when it is not there.
+ * offline images first, then the thumbnail cache): the first of `covers` found there, in any
+ * size. The app icon when none is.
  */
-async function coverIcon(cover: MediaItem | null): Promise<string> {
-  const fallback = '/pwa-192x192.png';
-  if (!cover) return fallback;
-  const key = thumbnailKey(cover, 'medium');
+async function coverIcon(covers: readonly MediaItem[]): Promise<string | undefined> {
   const names = await caches.keys();
   const places = [
     ...names
@@ -85,17 +103,19 @@ async function coverIcon(cover: MediaItem | null): Promise<string> {
       .filter((name) => name.startsWith('nuagerie-thumbnails-'))
       .map((name) => [name, 'thumbnails'] as const),
   ];
-  for (const [name, path] of places) {
-    const hit = await (await caches.open(name)).match(`${self.location.origin}/__${path}/${key}`);
-    if (!hit) continue;
-    const bytes = new Uint8Array(await hit.arrayBuffer());
-    let binary = '';
-    for (let i = 0; i < bytes.length; i += 0x8000) {
-      binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  const opened = await Promise.all(
+    places.map(async ([name, path]) => [await caches.open(name), path] as const),
+  );
+  for (const cover of covers) {
+    for (const size of ['medium', 'large', 'small'] as const) {
+      const key = thumbnailKey(cover, size);
+      for (const [cache, path] of opened) {
+        const hit = await cache.match(`${self.location.origin}/__${path}/${key}`);
+        if (hit) return dataUrl(hit);
+      }
     }
-    return `data:${hit.headers.get('Content-Type') ?? 'image/jpeg'};base64,${btoa(binary)}`;
   }
-  return fallback;
+  return precachedImage('/pwa-192x192.png');
 }
 
 /** One connection per wake-up, closed at the end: an open one would block a later upgrade. */
@@ -108,13 +128,13 @@ async function tellMemories(): Promise<void> {
       language: (await readLanguage(state)) ?? undefined,
       readNotifiedOn: () => readToldOn(state),
       writeNotifiedOn: (day) => writeToldOn(state, day),
-      show: async (title, body, cover) =>
+      show: async (title, body, covers) =>
         self.registration.showNotification(title, {
           body,
-          icon: await coverIcon(cover).catch(() => '/pwa-192x192.png'),
+          icon: (await coverIcon(covers).catch(() => undefined)) ?? '/pwa-192x192.png',
           // The cloud alone, in white on nothing (scripts/build-badge.mjs): Android draws the
           // status bar icon from its transparency; without it, Chrome shows a bell.
-          badge: '/notification-badge.png',
+          badge: (await precachedImage('/notification-badge.png')) ?? '/notification-badge.png',
           tag: MEMORIES_SYNC_TAG,
           data: { url: MEMORIES_URL },
         }),

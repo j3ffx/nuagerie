@@ -104,8 +104,8 @@ export interface NotifierDeps {
   writeNotifiedOn(day: string): Promise<void>;
   /** The app's language; the device's when the app never told it. */
   language?: Language;
-  /** `cover`: a photo of the memories, for beside the text. */
-  show(title: string, body: string, cover: MediaItem | null): Promise<void>;
+  /** `covers`: photos of the memories, the preferred first, one of them for beside the text. */
+  show(title: string, body: string, covers: readonly MediaItem[]): Promise<void>;
 }
 
 /** Tells the memories of the day if it is time; says whether it did. */
@@ -120,7 +120,7 @@ export async function notifyMemories(deps: NotifierDeps): Promise<boolean> {
   if (!index) return false;
   const notification = memoryNotification(index.items, now, notifiedOn, deps.language);
   if (!notification) return false;
-  await deps.show(notification.title, notification.body, notification.cover);
+  await deps.show(notification.title, notification.body, notification.covers);
   await deps.writeNotifiedOn(notification.day);
   return true;
 }

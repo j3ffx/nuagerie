@@ -4,6 +4,10 @@ Les changements de chaque version de Nuagerie, la plus récente en premier. Les 
 [versionnage sémantique](https://semver.org/lang/fr/) : tant qu’ils commencent par 0, l’application
 évolue encore beaucoup.
 
+## Depuis la dernière version
+
+- La notification de souvenirs garde son nuage et sa photo même quand le téléphone la prépare sans réseau, au lieu d’une cloche et d’un « N ».
+
 ## 1.2.5 — 2026-12-01
 
 ### Nouveautés

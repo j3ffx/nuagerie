@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayKey, memoriesOf, memoryNotification, yearsAgoLabel } from './memories.ts';
+import { dayKey, MAX_COVERS, memoriesOf, memoryNotification, yearsAgoLabel } from './memories.ts';
 import type { MediaItem } from './model.ts';
 
 const item = (id: string, takenAt: number | null): MediaItem => ({
@@ -85,16 +85,24 @@ describe('memoryNotification', () => {
   ];
 
   it('tells the memories of the day, three years at most', () => {
-    expect(memoryNotification(items, at(2026, 10, 28, 9), null)).toEqual({
+    expect(memoryNotification(items, at(2026, 10, 28, 9), null)).toMatchObject({
       day: '2026-10-28',
       title: '5 souvenirs ce jour-là',
       body: 'Il y a 1 an, il y a 3 ans, il y a 6 ans… Touche pour les revoir.',
-      cover: items[0],
     });
     expect(memoryNotification(items.slice(2, 3), at(2026, 10, 28, 9), null)).toMatchObject({
       title: 'Un souvenir ce jour-là',
       body: 'Il y a 3 ans. Touche pour les revoir.',
     });
+  });
+
+  it('offers several covers, photos first and the latest year first', () => {
+    const video = { ...item('v', at(2025, 10, 28)), kind: 'video' as const };
+    const many = Array.from({ length: MAX_COVERS + 5 }, (_, i) => item(`m${i}`, at(2018, 10, 28)));
+    const covers = memoryNotification([video, ...items, ...many], at(2026, 10, 28, 9), null)?.covers;
+    expect(covers?.slice(0, 5).map((cover) => cover.id)).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(covers).toHaveLength(MAX_COVERS);
+    expect(memoryNotification([video], at(2026, 10, 28, 9), null)?.covers).toEqual([video]);
   });
 
   it('speaks the language it is given (the app’s, in the service worker)', () => {

@@ -4,6 +4,10 @@ The changes of each Nuagerie version, the most recent first. The numbers follow
 [semantic versioning](https://semver.org/): while they start with 0, the app still changes a lot.
 The French notes ([CHANGELOG.md](CHANGELOG.md)) come first; these say the same.
 
+## Since the last version
+
+- The memories notification keeps its cloud and its photo even when the phone prepares it with no network, instead of a bell and an “N”.
+
 ## 1.2.5 — 2026-12-01
 
 ### New
