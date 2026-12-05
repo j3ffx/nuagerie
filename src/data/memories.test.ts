@@ -99,7 +99,11 @@ describe('memoryNotification', () => {
   it('offers several covers, photos first and the latest year first', () => {
     const video = { ...item('v', at(2025, 10, 28)), kind: 'video' as const };
     const many = Array.from({ length: MAX_COVERS + 5 }, (_, i) => item(`m${i}`, at(2018, 10, 28)));
-    const covers = memoryNotification([video, ...items, ...many], at(2026, 10, 28, 9), null)?.covers;
+    const covers = memoryNotification(
+      [video, ...items, ...many],
+      at(2026, 10, 28, 9),
+      null,
+    )?.covers;
     expect(covers?.slice(0, 5).map((cover) => cover.id)).toEqual(['a', 'b', 'c', 'd', 'e']);
     expect(covers).toHaveLength(MAX_COVERS);
     expect(memoryNotification([video], at(2026, 10, 28, 9), null)?.covers).toEqual([video]);
