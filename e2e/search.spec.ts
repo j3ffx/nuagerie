@@ -8,6 +8,14 @@ const PLACES = { timeout: 45_000 };
 /** The start screen's town chips appear once the places of the photos are known. */
 const lyonChip = (page: Page) =>
   page.getByRole('region', { name: 'Lieux' }).getByRole('link', { name: /^Lyon,/ });
+/**
+ * Every photo's place is known. The places come in batches and the first ones
+ * already show Lyon: counting before the last batch gives a number that grows.
+ */
+async function placesFound(page: Page) {
+  await expect(lyonChip(page)).toBeVisible(PLACES);
+  await expect(page.getByText('Recherche des lieux de tes photos…')).toHaveCount(0, PLACES);
+}
 
 test.beforeEach(async ({ page }) => {
   // Most tests here wait for the places (PLACES), on top of their own steps.
@@ -60,7 +68,7 @@ test('crosses a place and a period, narrows to a town, and goes back step by ste
   page,
 }) => {
   await page.goto('/recherche');
-  await expect(lyonChip(page)).toBeVisible(PLACES);
+  await placesFound(page);
   await field(page).fill('lyon été 2023');
   const suggestion = page
     .getByRole('region', { name: 'Lieux' })
@@ -176,8 +184,7 @@ test('says when nothing fits', async ({ page }) => {
 
 test('keeps the places it found: no place list needed the next time', async ({ page }) => {
   await page.goto('/recherche');
-  await expect(lyonChip(page)).toBeVisible(PLACES);
-  await expect(page.getByText('Recherche des lieux de tes photos…')).toHaveCount(0, PLACES);
+  await placesFound(page);
 
   await page.route('**/places/**', (route) => route.abort());
   await page.reload();
