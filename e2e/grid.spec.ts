@@ -28,6 +28,9 @@ test('shows the date scrubber while scrolling, and jumps to "Sans date" at the e
   await expect(root).toHaveAttribute('data-visible', 'true');
   await expect(scrubber(page)).toHaveAttribute('aria-valuetext', /^\p{Lu}\p{Ll}+ \d{4}$/u);
 
+  // It hides 1.5 s after the last scroll, and hidden it takes no touch: on a
+  // loaded machine that can happen before the press. Focus keeps it shown.
+  await scrubber(page).focus();
   const box = await scrubber(page).boundingBox();
   if (!box) throw new Error('No scrubber');
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
