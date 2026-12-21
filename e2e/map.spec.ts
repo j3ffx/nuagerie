@@ -88,6 +88,8 @@ test('keeps the panel the same height, with photos in the zone or none', async (
 });
 
 test('stays within the world, and zooms close enough to part nearby photos', async ({ page }) => {
+  // About twenty animated zooms: near the default timeout when the whole suite runs.
+  test.slow();
   // Dragging far down cannot show the blank beyond the North Pole (85.05°, the map's edge).
   const map = page.locator('.maplibregl-map');
   for (let i = 0; i < 4; i++) {
@@ -101,9 +103,12 @@ test('stays within the world, and zooms close enough to part nearby photos', asy
 
   // Zoom in all the way: the button stops at the closest level, past the tiles' own.
   const zoomIn = page.getByRole('button', { name: 'Zoomer', exact: true });
+  const zoom = async () => Number(await map.getAttribute('data-zoom'));
   for (let i = 0; i < 30 && (await zoomIn.isEnabled()); i++) {
+    const before = await zoom();
     await zoomIn.click();
-    await page.waitForTimeout(600); // one zoom animation at a time
+    // One zoom at a time: the map sets data-zoom once the animation ends.
+    await expect.poll(zoom).toBeGreaterThan(before);
   }
   await expect(zoomIn).toBeDisabled();
   expect(Number(await map.getAttribute('data-zoom'))).toBe(21);
