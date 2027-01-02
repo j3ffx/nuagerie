@@ -33,9 +33,11 @@ test('hides folders from "Tout", remembers it, and shows everything again', asyn
 });
 
 test('reverses the order, undated items staying last', async ({ page }) => {
+  // The demo's newest photos are from this year, whatever the year.
+  const thisYear = new RegExp(`${new Date().getFullYear()}$`);
   const months = page.getByRole('main').getByRole('heading', { level: 2 });
-  await expect(months.first()).toHaveText(/2026$/);
+  await expect(months.first()).toHaveText(thisYear);
   await page.getByRole('button', { name: /^Ordre : récent d’abord/ }).click();
   await expect(months.first()).toHaveText(/20\d\d$/);
-  await expect(months.first()).not.toHaveText(/2026$/);
+  await expect(months.first()).not.toHaveText(thisYear);
 });
